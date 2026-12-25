@@ -122,7 +122,7 @@ local function drawMonitorStatus(status)
         pcall(monitor.write, text)
     end
 
-    write("MICROVERSE MANAGER v" .. configModule.VERSION, colors.white)
+    write("MM v" .. configModule.VERSION, colors.white)
     pcall(monitor.write, "\n")
 
     if status.workingEnabled == false then
