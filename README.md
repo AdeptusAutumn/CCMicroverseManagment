@@ -62,18 +62,18 @@ Each program has a one-file installer.
 ### Microverse Manager
 
 ```
-wget https://raw.githubusercontent.com/AdeptusAutumn/CCMicroverseManagment/main/CCMicroverseManager/micromanager.lua micromanager
-micromanager
+wget https://raw.githubusercontent.com/AdeptusAutumn/CCMicroverseManagment/main/CCMicroverseManager/micromanager.lua micromanager_install
+micromanager_install
 ```
 
 ### Microverse Master
 
 ```
-wget https://raw.githubusercontent.com/AdeptusAutumn/CCMicroverseManagment/main/CCMicroverseMaster/micromaster.lua micromaster
-micromaster
+wget https://raw.githubusercontent.com/AdeptusAutumn/CCMicroverseManagment/main/CCMicroverseMaster/micromaster.lua micromaster_install
+micromaster_install
 ```
 
-> **Do not save the installer as `micromanagermain` / `micromastermain`.**
+> **Do not save the installer as `micromanager` / `micromaster`.**
 > The programs install their own folders, and a file with those names would
 > block them. The installer detects this and tells you.
 
