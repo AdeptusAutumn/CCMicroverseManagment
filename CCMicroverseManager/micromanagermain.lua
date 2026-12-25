@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.0
+    Microverse Manager v1.1
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -36,6 +36,7 @@ local bridgeModule = require("micromanager.bridge")
 local peripheralModule = require("micromanager.peripheral")
 local updateModule = require("micromanager.update")
 local logic = require("micromanager.logic")
+local disk = require("micromanager.disk")
 local net = require("micromanager.net")
 local ui = require("micromanager.gui.common")
 local menuGui = require("micromanager.gui.menu")
@@ -50,19 +51,40 @@ if not bridgeModule.findBridge() then
     return
 end
 
--- Load and validate the mission configuration.
-local ok, missionsData = pcall(require, "micromanager.missions")
+-- Load the mission configuration. A valid /disk/missions.lua takes
+-- priority over the local micromanager/missions.lua.
+local function loadMissions()
+    local diskData = disk.loadDiskMissions()
 
-if not ok or not logic.validateMissions(missionsData) then
+    if diskData then
+        return diskData, "disk"
+    end
+
+    local ok, data = pcall(require, "micromanager.missions")
+
+    if ok and logic.validateMissions(data) then
+        return data, "local"
+    end
+
+    return nil, nil
+end
+
+local missionsData, missionsSource = loadMissions()
+
+if not missionsData then
     ui.clear()
-    print("ERROR: invalid micromanager/missions.lua")
+    print("ERROR: no valid mission configuration found")
     print()
-    print(tostring(not ok and missionsData or "validation failed"))
+    print("Checked /disk/missions.lua first, then")
+    print("micromanager/missions.lua. Fix one of them and")
+    print("restart the program.")
     print()
     print("Press any key to exit.")
     os.pullEvent("key")
     return
 end
+
+config.diskSource = missionsSource
 
 local barrelSide = missionsData.barrelSide or "north"
 local fluidSide = missionsData.fluidSide
@@ -264,6 +286,41 @@ while true do
                     configModule.saveConfig()
                     applyStartup()
                     peripheralModule.initMonitor()
+                elseif action.action == "copy" then
+                    local ok, err
+
+                    if action.kind == "copyMissionsToDisk" then
+                        ok, err = disk.copyMissionsToDisk()
+                    elseif action.kind == "copyMissionsFromDisk" then
+                        ok, err = disk.copyMissionsFromDisk()
+                    elseif action.kind == "copySettingsToDisk" then
+                        ok, err = disk.copySettingsToDisk()
+                    elseif action.kind == "copySettingsFromDisk" then
+                        ok, err = disk.copySettingsFromDisk()
+                    end
+
+                    if ok then
+                        ui.pause("Copied.")
+                    else
+                        ui.pause("Failed: " .. tostring(err or "unknown error"))
+                    end
+
+                    -- Reload from disk copies when idle.
+                    if ok and not isRunning() then
+                        if action.kind == "copyMissionsFromDisk" then
+                            local data, source = loadMissions()
+                            if data then
+                                missionsData = data
+                                ctx.missionsData = data
+                                config.diskSource = source
+                                barrelSide = data.barrelSide or "north"
+                                fluidSide = data.fluidSide
+                                pipeMargin = data.pipeMarginSeconds or 60
+                            end
+                        elseif action.kind == "copySettingsFromDisk" then
+                            configModule.loadConfig()
+                        end
+                    end
                 elseif action.action == "back" then
                     state = "menu"
                     selected = 1

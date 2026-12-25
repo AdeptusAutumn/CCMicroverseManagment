@@ -242,7 +242,14 @@ CCMicroverseManagment/
 ### 4.1 Manager mission config — hand-written Lua file (owner decision)
 
 `micromanager/missions.lua`, loaded by the program; validated at startup
-(errors shown, bad entries refused). Example:
+(errors shown, bad entries refused).
+
+**Disk priority (v1.1):** if a disk drive is connected with a mounted disk
+and `/disk/missions.lua` is present and valid, it takes priority over the
+local file. Settings offer copying the mission file and `micromanager.cfg`
+to and from the disk; copy-from-disk reloads immediately when idle.
+
+Example:
 
 ```lua
 return {

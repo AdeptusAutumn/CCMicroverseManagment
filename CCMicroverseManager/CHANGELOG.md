@@ -4,6 +4,13 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.1
+
+- Disk drive support: if a disk is mounted, a valid `/disk/missions.lua`
+  takes priority over the local `micromanager/missions.lua`.
+- Settings now offer copying the mission file and `micromanager.cfg` to and
+  from the disk (copy-from-disk reloads immediately when idle).
+
 ## v1.0
 
 First release.

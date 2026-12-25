@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.0
+    Microverse Manager v1.1
     Installer / launcher.
 
     Copy this one file to the ComputerCraft computer and run it:
@@ -48,6 +48,7 @@ local FILES = {
     "micromanager/transfer.lua",
     "micromanager/logic.lua",
     "micromanager/net.lua",
+    "micromanager/disk.lua",
     "micromanager/gui/common.lua",
     "micromanager/gui/status.lua",
     "micromanager/gui/menu.lua",
@@ -65,12 +66,13 @@ local REQUIRED = {
     "micromanager/transfer.lua",
     "micromanager/logic.lua",
     "micromanager/net.lua",
+    "micromanager/disk.lua",
     "micromanager/gui/common.lua",
     "micromanager/gui/status.lua",
     "micromanager/gui/menu.lua"
 }
 
-local INSTALLER_VERSION = "1.0"
+local INSTALLER_VERSION = "1.1"
 
 local VERSION_FILE = "version.txt"
 

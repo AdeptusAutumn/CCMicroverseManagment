@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.0
+    Microverse Manager v1.1
     Module: micromanager.gui.menu
 
     Draw functions and key handlers for the main menu, mission picker and
@@ -21,6 +21,11 @@ local SETTINGS_ITEMS = {
     { id = "startupEnabled", label = "Auto-start on boot" },
     { id = "checkForUpdates", label = "Check for Updates" },
     { id = "controllerSide", label = "Controller Side" },
+    { id = "diskSource", label = "Mission config source" },
+    { id = "copyMissionsToDisk", label = "Copy missions to disk" },
+    { id = "copyMissionsFromDisk", label = "Copy missions from disk" },
+    { id = "copySettingsToDisk", label = "Copy settings to disk" },
+    { id = "copySettingsFromDisk", label = "Copy settings from disk" },
 }
 
 local CONTROLLER_SIDES = { "back", "front", "left", "right", "top", "bottom" }
@@ -81,6 +86,11 @@ local function drawSettings(selected)
             value = config.checkForUpdates and "On" or "Off"
         elseif item.id == "controllerSide" then
             value = config.controllerSide or "back"
+        elseif item.id == "diskSource" then
+            value = config.diskSource == "disk" and "Disk (/disk)" or "Local file"
+        elseif item.id == "copyMissionsToDisk" or item.id == "copyMissionsFromDisk"
+            or item.id == "copySettingsToDisk" or item.id == "copySettingsFromDisk" then
+            value = "Press Enter"
         end
 
         if i == selected then
@@ -159,6 +169,12 @@ local function handleSettingsKey(key, selected)
 
     if key == keys.down then
         return { action = "move", selected = math.min(#SETTINGS_ITEMS, selected + 1) }
+    end
+
+    if key == keys.enter and (item.id == "copyMissionsToDisk"
+        or item.id == "copyMissionsFromDisk"
+        or item.id == "copySettingsToDisk" or item.id == "copySettingsFromDisk") then
+        return { action = "copy", kind = item.id }
     end
 
     if key == keys.enter or key == keys.left or key == keys.right then
