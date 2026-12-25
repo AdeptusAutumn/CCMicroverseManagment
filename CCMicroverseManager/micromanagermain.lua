@@ -1,0 +1,288 @@
+--[[
+    Microverse Manager v1.0
+    For CC:Tweaked + Advanced Peripherals 0.8
+    Minecraft 1.20.1
+
+    Entry point: terminal setup, ME Bridge + controller check, update check,
+    then one event loop driving the menu, live status display and wireless
+    rednet link to the Master.
+
+    Requires:
+        - ComputerCraft / CC:Tweaked
+        - Advanced Peripherals 0.8 (ME Bridge)
+        - AE2 + AE network
+        - A projector controller adjacent (side "back" by default)
+        - A barrel next to the ME Bridge (pipes feed the hatches)
+
+    Controls:
+        Main menu    Up/Down select, Enter confirm, Q/Esc back
+        Mission list Up/Down select, Enter start, T toggle auto-repeat
+        Live status  Q stops the mission (when running), R refresh
+        Monitor      Footer [Auto-repeat] touch toggles auto-repeat
+
+    Configuration is saved to:
+        micromanager.cfg
+
+    Mission definitions live in:
+        micromanager/missions.lua
+
+    Disclaimer: This program was primarily written by AI.
+
+    Changelog: see /CHANGELOG.md
+]]
+
+local configModule = require("micromanager.config")
+local bridgeModule = require("micromanager.bridge")
+local peripheralModule = require("micromanager.peripheral")
+local updateModule = require("micromanager.update")
+local logic = require("micromanager.logic")
+local net = require("micromanager.net")
+local ui = require("micromanager.gui.common")
+local menuGui = require("micromanager.gui.menu")
+local statusGui = require("micromanager.gui.status")
+
+local config = configModule.config
+
+term.setCursorBlink(false)
+
+-- The ME Bridge is mandatory. findBridge() draws the fatal screen itself.
+if not bridgeModule.findBridge() then
+    return
+end
+
+-- Load and validate the mission configuration.
+local ok, missionsData = pcall(require, "micromanager.missions")
+
+if not ok or not logic.validateMissions(missionsData) then
+    ui.clear()
+    print("ERROR: invalid micromanager/missions.lua")
+    print()
+    print(tostring(not ok and missionsData or "validation failed"))
+    print()
+    print("Press any key to exit.")
+    os.pullEvent("key")
+    return
+end
+
+local barrelSide = missionsData.barrelSide or "north"
+local fluidSide = missionsData.fluidSide
+local pipeMargin = missionsData.pipeMarginSeconds or 60
+
+if config.controllerSide ~= missionsData.controllerSide
+    and missionsData.controllerSide then
+    config.controllerSide = missionsData.controllerSide
+end
+
+peripheralModule.initMonitor()
+
+if not peripheralModule.findController() then
+    ui.clear()
+    print("ERROR")
+    print()
+    print("No projector controller peripheral found.")
+    print("Expected it on side '" .. config.controllerSide .. "'")
+    print("(or any side). Check the computer is adjacent to the")
+    print("projector's main block.")
+    print()
+    print("Press any key to exit.")
+    os.pullEvent("key")
+    return
+end
+
+-- Best-effort update check (bounded, silent on failure).
+local updateAvailable, latestVersion = updateModule.check()
+
+-- Wireless rednet to the Master (best-effort; local use works offline).
+net.openRednet()
+
+-- Startup script sync.
+local function applyStartup()
+    if config.startupEnabled then
+        local file = fs.open(configModule.STARTUP_FILE, "w")
+        if file then
+            file.write('shell.run("/micromanagermain")')
+            file.close()
+        end
+    elseif fs.exists(configModule.STARTUP_FILE) then
+        fs.delete(configModule.STARTUP_FILE)
+    end
+end
+
+applyStartup()
+
+-- The running mission coroutine, or nil.
+local missionCo = nil
+
+local function isRunning()
+    return missionCo ~= nil and coroutine.status(missionCo) ~= "dead"
+end
+
+local function launch(mission, repeats)
+    if isRunning() then
+        return "busy"
+    end
+
+    local autoRepeat = config.autoRepeat[mission.name] == true
+
+    missionCo = coroutine.create(function()
+        logic.runMission(mission, barrelSide, fluidSide, pipeMargin,
+            repeats, autoRepeat)
+    end)
+
+    coroutine.resume(missionCo)
+
+    return "accepted"
+end
+
+local ctx = {
+    missionsData = missionsData,
+    isRunning = isRunning,
+    launch = function(mission, repeats)
+        return launch(mission, repeats)
+    end,
+}
+
+local function handleRednet(from, msg)
+    local reply = net.handleMessage(msg, from, ctx)
+
+    if reply then
+        net.sendReply(from, reply)
+    end
+end
+
+local function drawStatus()
+    logic.readController()
+    statusGui.drawTerminalStatus(logic.getStatus())
+    statusGui.drawMonitorStatus(logic.getStatus())
+end
+
+local function toggleAutoRepeatFor(missionName)
+    if missionName then
+        config.autoRepeat[missionName] = not config.autoRepeat[missionName]
+        configModule.saveConfig()
+    end
+end
+
+-- UI state machine.
+local state = "menu"
+local selected = 1
+
+local function draw()
+    if state == "menu" then
+        menuGui.drawMainMenu(selected)
+    elseif state == "missions" then
+        menuGui.drawMissionList(selected, missionsData.missions)
+    elseif state == "settings" then
+        menuGui.drawSettings(selected)
+    elseif state == "live" then
+        drawStatus()
+    end
+end
+
+draw()
+
+while true do
+    local timer = os.startTimer(configModule.STATUS_POLL)
+
+    local event, p1, p2, p3 = os.pullEvent()
+
+    if event == "rednet_message" then
+        handleRednet(p1, p2)
+
+    elseif event == "monitor_touch" then
+        -- p1 = side name, p2/p3 = x/y.
+        if config.useMonitor and peripheralModule.isTouchCapable() then
+            local ok, _, mh = pcall(peripheralModule.getMonitor().getSize)
+
+            if ok and mh and p3 == mh then
+                local status = logic.getStatus()
+                if status.mission then
+                    toggleAutoRepeatFor(status.mission)
+                elseif state == "missions" and missionsData.missions[selected] then
+                    toggleAutoRepeatFor(missionsData.missions[selected].name)
+                end
+            end
+        end
+
+    elseif event == "timer" and p1 == timer then
+        if isRunning() then
+            if state ~= "live" then
+                state = "live"
+            end
+        elseif state == "live" then
+            state = "menu"
+            selected = 1
+        end
+
+        draw()
+
+    elseif event == "key" then
+        if state == "menu" then
+            local action = menuGui.handleMainMenuKey(p1, selected)
+
+            if action then
+                if action.action == "move" then
+                    selected = action.selected
+                elseif action.action == "missions" then
+                    state = "missions"
+                    selected = 1
+                elseif action.action == "settings" then
+                    state = "settings"
+                    selected = 1
+                elseif action.action == "status" then
+                    state = "live"
+                elseif action.action == "exit" then
+                    return
+                end
+            end
+
+        elseif state == "missions" then
+            local action = menuGui.handleMissionKey(p1, selected, missionsData.missions)
+
+            if action then
+                if action.action == "move" then
+                    selected = action.selected
+                elseif action.action == "toggleAutoRepeat" then
+                    toggleAutoRepeatFor(action.mission.name)
+                elseif action.action == "start" then
+                    local repeats = ui.askNumber("Number of runs", 1)
+                    launch(action.mission, repeats)
+                    state = "live"
+                elseif action.action == "back" then
+                    state = "menu"
+                    selected = 1
+                end
+            end
+
+        elseif state == "settings" then
+            local action = menuGui.handleSettingsKey(p1, selected)
+
+            if action then
+                if action.action == "move" then
+                    selected = action.selected
+                elseif action.action == "changed" then
+                    configModule.saveConfig()
+                    applyStartup()
+                    peripheralModule.initMonitor()
+                elseif action.action == "back" then
+                    state = "menu"
+                    selected = 1
+                end
+            end
+
+        elseif state == "live" then
+            if p1 == keys.q or p1 == keys.escape then
+                if isRunning() then
+                    logic.setStopRequested(true)
+                else
+                    state = "menu"
+                    selected = 1
+                end
+            elseif p1 == keys.r then
+                -- Refresh handled by the next timer tick.
+            end
+        end
+
+        draw()
+    end
+end
