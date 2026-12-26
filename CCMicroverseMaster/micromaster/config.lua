@@ -23,7 +23,7 @@ local DISPATCH_THROTTLE = 1
 local MONITOR_SCALES = { 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0 }
 local DEFAULT_MONITOR_SCALE = 0.5
 
-local VERSION = "1.0"
+local VERSION = "1.3"
 
 local VERSION_URL =
     "https://raw.githubusercontent.com/AdeptusAutumn/CCMicroverseManagment/main/CCMicroverseMaster/version.txt"

@@ -1,5 +1,5 @@
 --[[
-    Microverse Master v1.0
+    Microverse Master v1.3
     Installer / launcher.
 
     Copy this one file to the ComputerCraft computer and run it:
@@ -64,7 +64,7 @@ local REQUIRED = {
     "micromaster/gui/monitor.lua"
 }
 
-local INSTALLER_VERSION = "1.0"
+local INSTALLER_VERSION = "1.3"
 
 local VERSION_FILE = "version.txt"
 

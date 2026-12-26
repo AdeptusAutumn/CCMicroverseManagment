@@ -78,4 +78,21 @@ function util.wait(seconds)
     end
 end
 
+-- Waits up to `timeout` seconds for an event. Returns the event tuple,
+-- or nil when the timeout elapses. CC:Tweaked has no os.pullEventTimeout,
+-- so this is the standard startTimer + pullEvent replacement.
+function util.pullEventTimeout(timeout)
+    local timer = os.startTimer(timeout or 1)
+
+    while true do
+        local event, p1, p2, p3 = os.pullEvent()
+
+        if event == "timer" and p1 == timer then
+            return nil
+        end
+
+        return event, p1, p2, p3
+    end
+end
+
 return util

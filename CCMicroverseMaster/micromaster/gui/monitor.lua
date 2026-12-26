@@ -136,20 +136,35 @@ local function drawMonitor(states, pending)
 
     rows = {}
 
-    pcall(monitor.clear)
-    pcall(monitor.setCursorPos, 1, 1)
+    -- Monitors do not interpret "\n" in monitor.write, so every line is
+    -- placed explicitly and padded to the full width to erase stale text.
+    local row = 1
 
     local function write(text, colour)
-        if colour then
-            pcall(monitor.setTextColor, colour)
+        if row > mh then
+            return
         end
+
+        text = tostring(text or "")
+
+        if #text > mw then
+            text = text:sub(1, mw)
+        else
+            text = text .. string.rep(" ", mw - #text)
+        end
+
+        pcall(monitor.setCursorPos, 1, row)
+        pcall(monitor.setTextColor, colour or colors.white)
         pcall(monitor.write, text)
-        pcall(monitor.write, "\n")
+
+        row = row + 1
     end
+
+    pcall(monitor.setCursorPos, 1, 1)
 
     local y = 1
 
-    write("MICROVERSE MASTER v" .. configModule.VERSION, colors.white)
+    write("MM MASTER v" .. configModule.VERSION, colors.white)
     y = y + 1
 
     write("SLAVES (tap to stop)", colors.white)
@@ -190,6 +205,8 @@ local function drawMonitor(states, pending)
             y = y + 1
         end
     end
+
+    pcall(monitor.setCursorPos, 1, 1)
 
     return mw, mh
 end

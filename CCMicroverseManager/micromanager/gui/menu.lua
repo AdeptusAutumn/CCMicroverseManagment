@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.2
+    Microverse Manager v1.3
     Module: micromanager.gui.menu
 
     Draw functions and key handlers for the main menu, mission picker and

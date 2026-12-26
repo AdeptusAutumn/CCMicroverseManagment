@@ -1,5 +1,5 @@
 --[[
-    Microverse Master v1.0
+    Microverse Master v1.3
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -72,19 +72,45 @@ local lastDispatch = 0
 local nextPoll = 0
 local nextTokenPoll = 0
 
+local dispatchMission
+
+local function handleTouch(side, x, y)
+    if not (config.useMonitor and peripheralModule.isTouchCapable()) then
+        return
+    end
+
+    if side ~= config.monitorName then
+        return
+    end
+
+    local hit = monitorGui.hitTest(x, y)
+
+    if not hit then
+        return
+    end
+
+    if hit.kind == "mission" then
+        dispatchMission(hit.name)
+    elseif hit.kind == "slave" then
+        net.stopSlave(hit.address)
+    end
+end
+
+-- Forwarded by the rednet poller so touches are not swallowed mid-poll.
+local handlePollEvent
+
 local function refresh()
-    states.results = net.pollSlaves(config.slaves, 2)
+    states.results = net.pollSlaves(config.slaves, 2, handlePollEvent)
     tokens.processResults(states)
     local dispatched, newLast = tokens.dispatchTokens(states, lastDispatch)
     lastDispatch = newLast
     return dispatched
 end
 
-local function dispatchMission(name)
+dispatchMission = function(name)
     if os.clock() - lastDispatch < configModule.DISPATCH_THROTTLE then
         return false
     end
-
     local slave = net.findIdleSlave(states, name)
 
     if not slave then
@@ -117,6 +143,12 @@ end
 local state = "menu"
 local selected = 1
 
+handlePollEvent = function(event, p1, p2, p3)
+    if event == "monitor_touch" then
+        handleTouch(p1, p2, p3)
+    end
+end
+
 refresh()
 draw(state)
 
@@ -139,20 +171,7 @@ while true do
         draw(state)
 
     elseif event == "monitor_touch" then
-        -- p1 = side name, p2/p3 = x/y.
-        if config.useMonitor and peripheralModule.isTouchCapable()
-            and p1 == config.monitorName then
-            local hit = monitorGui.hitTest(p2, p3)
-
-            if hit then
-                if hit.kind == "mission" then
-                    dispatchMission(hit.name)
-                elseif hit.kind == "slave" then
-                    net.stopSlave(hit.address)
-                end
-            end
-        end
-
+        handleTouch(p1, p2, p3)
         draw(state)
 
     elseif event == "key" then

@@ -99,6 +99,11 @@ local function drawTerminalStatus(status)
 end
 
 -- Draws the status on the external monitor. Returns (width, height).
+--
+-- Monitors do NOT interpret "\n" in monitor.write (Terminal.write copies the
+-- text into a single line buffer), so every line is placed explicitly with
+-- setCursorPos. Each line is padded to the full width so stale text is erased
+-- when the content gets shorter.
 local function drawMonitorStatus(status)
     local monitor = peripheralModule.getMonitor()
 
@@ -108,59 +113,74 @@ local function drawMonitorStatus(status)
 
     local ok, mw, mh = pcall(monitor.getSize)
 
-    if not ok or not mw then
+    if not ok or not mw or not mh then
         return nil, nil
     end
 
-    pcall(monitor.clear)
     pcall(monitor.setCursorPos, 1, 1)
 
-    local function write(text, colour)
-        if colour then
-            pcall(monitor.setTextColor, colour)
+    local row = 1
+
+    local function line(text, colour)
+        if row > mh then
+            return
         end
+
+        text = tostring(text or "")
+
+        if #text > mw then
+            text = text:sub(1, mw)
+        else
+            text = text .. string.rep(" ", mw - #text)
+        end
+
+        pcall(monitor.setCursorPos, 1, row)
+        pcall(monitor.setTextColor, colour or colors.white)
         pcall(monitor.write, text)
+
+        row = row + 1
     end
 
-    write("MM v" .. configModule.VERSION, colors.white)
-    pcall(monitor.write, "\n")
+    line("MM v" .. configModule.VERSION, colors.white)
+    line("State: " .. tostring(status.state or "idle"), colors.white)
 
     if status.workingEnabled == false then
         local colour, text = errorLine()
-        write(text, colour)
-        pcall(monitor.write, "\n")
+        line(text, colour)
     end
 
-    write("State: " .. tostring(status.state or "idle"), colors.white)
-    pcall(monitor.write, "\n")
-
     if status.mission then
-        write("Mission: " .. status.mission, colors.white)
-        pcall(monitor.write, "\n")
+        line("Mission: " .. tostring(status.mission), colors.white)
     end
 
     if status.isActive then
-        local width = math.min(30, mw - 16)
+        local width = math.max(4, math.min(30, mw - 16))
         local bar = progressBar(status.progress, status.maxProgress, width)
-        write("[Working " .. spinnerChar() .. "] " .. bar, colors.blue)
-        pcall(monitor.write, "\n")
+
+        line("[Working " .. spinnerChar() .. "] " .. bar, colors.blue)
+
         if status.progress and status.maxProgress and status.maxProgress > 0 then
             local pct = math.floor(100 * math.min(1, status.progress / status.maxProgress))
-            write("Progress: " .. status.progress .. "/" .. status.maxProgress
+            line("Progress: " .. status.progress .. "/" .. status.maxProgress
                 .. " (" .. pct .. "%)", colors.white)
-            pcall(monitor.write, "\n")
         end
     end
 
     if status.lastResult then
-        write("Last: " .. status.lastResult, colors.white)
-        pcall(monitor.write, "\n")
+        line("Last: " .. tostring(status.lastResult), colors.white)
     end
 
     if peripheralModule.isTouchCapable() then
-        pcall(monitor.setCursorPos, 1, mh)
-        write("[Auto-repeat]", colors.yellow)
+        local footer = "[Auto-repeat]"
+
+        if #footer <= mw then
+            pcall(monitor.setCursorPos, 1, mh)
+            pcall(monitor.setTextColor, colors.yellow)
+            pcall(monitor.write, footer .. string.rep(" ", mw - #footer))
+        end
     end
+
+    pcall(monitor.setCursorPos, 1, 1)
 
     return mw, mh
 end

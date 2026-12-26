@@ -4,6 +4,15 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.3
+
+- Monitor lines are now placed with setCursorPos (monitors do not interpret
+  `write("
+")`, which collapsed everything onto one line).
+- Fixed `os.pullEventTimeout` usage in the rednet polling loops (that function
+  does not exist in CC:Tweaked; polling now uses a proper helper).
+- Header shortened to `MM MASTER v<version>`.
+
 ## v1.0
 
 First release.

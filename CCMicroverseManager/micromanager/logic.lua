@@ -6,8 +6,9 @@
     consumables, wait for a free miner), feed (barrel / fluid handler), wait
     (controller isActive / progress), collect (outputs back into AE), repeat.
 
-    Runs as a coroutine so the main event loop can keep answering Master
-    polls and redrawing the display while a mission runs.
+    Runs synchronously. While it waits it pumps the event queue (see
+    `pump`), so the display keeps redrawing and the Master keeps getting
+    answers without needing a coroutine scheduler.
 
     Target: Lua 5.1 (CC:Tweaked 1.20.1, Advanced Peripherals 0.8)
 ]]
@@ -40,6 +41,37 @@ local status = {
 -- Set by the main loop / net module to abort the current mission.
 local stopRequested = false
 
+-- Callbacks installed by the main loop while a mission runs:
+--   tick()                     redraw terminal + monitor
+--   event(name, p1, p2, p3)    handle keys / rednet / monitor touches
+local hooks = {}
+
+local function setHooks(newHooks)
+    hooks = newHooks or {}
+end
+
+-- Waits up to `timeout` seconds, forwarding every event to hooks.event.
+-- Returns nil on timeout, otherwise the event name and its parameters.
+local function pump(timeout)
+    local event, p1, p2, p3 = util.pullEventTimeout(timeout or configModule.STATUS_POLL)
+
+    if not event then
+        return nil
+    end
+
+    if hooks.event then
+        hooks.event(event, p1, p2, p3)
+    end
+
+    return event, p1, p2, p3
+end
+
+local function tick()
+    if hooks.tick then
+        hooks.tick()
+    end
+end
+
 local function setStopRequested(value)
     stopRequested = value == true
 end
@@ -60,17 +92,37 @@ local function setState(state, message)
 end
 
 -- Reads the controller once (best-effort; nil on failure).
+-- When every read fails the handle has probably been invalidated (projector
+-- broken, replaced or moved), so it is re-discovered once and read again.
 local function readController()
     local handle = peripheralModule.getController()
+
+    if not handle then
+        handle = peripheralModule.refreshController()
+    end
 
     if not handle then
         return nil
     end
 
-    local ok, active = pcall(handle.isActive)
-    local ok2, progress = pcall(handle.getProgress)
-    local ok3, maxProgress = pcall(handle.getMaxProgress)
-    local ok4, enabled = pcall(handle.isWorkingEnabled)
+    local function readFrom(h)
+        local ok, active = pcall(h.isActive)
+        local ok2, progress = pcall(h.getProgress)
+        local ok3, maxProgress = pcall(h.getMaxProgress)
+        local ok4, enabled = pcall(h.isWorkingEnabled)
+
+        return ok, active, ok2, progress, ok3, maxProgress, ok4, enabled
+    end
+
+    local ok, active, ok2, progress, ok3, maxProgress, ok4, enabled = readFrom(handle)
+
+    if not (ok or ok2 or ok3 or ok4) then
+        handle = peripheralModule.refreshController()
+
+        if handle then
+            ok, active, ok2, progress, ok3, maxProgress, ok4, enabled = readFrom(handle)
+        end
+    end
 
     if ok then
         status.isActive = active == true
@@ -88,19 +140,17 @@ local function readController()
     return handle
 end
 
--- Polls until `seconds` elapse, yielding to events. Returns true if stopped.
+-- Polls until `seconds` elapse, keeping the event queue drained.
+-- Returns true if stopped.
 local function waitSeconds(seconds)
     local deadline = os.clock() + seconds
 
     while os.clock() < deadline do
-        local event, p1 = os.pullEventTimeout(0.5)
+        pump(0.25)
+        tick()
 
         if stopRequested then
             return true
-        end
-
-        if event == "timer" and p1 == nil then
-            -- pullEventTimeout returns the timer id as p1; handled below.
         end
     end
 
@@ -118,7 +168,7 @@ local function waitForJob(job, timeout)
             return state
         end
 
-        local event = os.pullEventTimeout(configModule.CRAFT_JOB_POLL_INTERVAL)
+        pump(configModule.CRAFT_JOB_POLL_INTERVAL)
 
         if stopRequested then
             return "stopped"
@@ -252,6 +302,7 @@ local function waitForMiner(miner)
         end
 
         setState("waiting", "Waiting for a free " .. miner)
+        tick()
         waitSeconds(configModule.CHECK_INTERVAL)
     end
 
@@ -266,6 +317,7 @@ local function waitForRecipe(mission, pipeMargin)
 
     while os.clock() < deadline do
         readController()
+        tick()
 
         if status.isActive then
             started = true
@@ -282,11 +334,7 @@ local function waitForRecipe(mission, pipeMargin)
             return "stopped"
         end
 
-        local event = os.pullEventTimeout(configModule.STATUS_POLL)
-
-        if event == "rednet_message" then
-            -- The main loop drains these; the coroutine just re-polls.
-        end
+        pump(configModule.STATUS_POLL)
     end
 
     return "timeout"
@@ -303,6 +351,7 @@ local function runOnce(mission, barrelSide, fluidSide, pipeMargin)
     end
 
     setState("preparing", "Checking consumables")
+    tick()
 
     for _, item in ipairs(mission.consumables or {}) do
         local ok, err = ensureStockItem(item, item.count)
@@ -336,6 +385,7 @@ local function runOnce(mission, barrelSide, fluidSide, pipeMargin)
     end
 
     setState("feeding", "Feeding barrel")
+    tick()
 
     local ok, err = transfer.feedMission(mission, barrelSide, fluidSide)
 
@@ -346,6 +396,7 @@ local function runOnce(mission, barrelSide, fluidSide, pipeMargin)
     end
 
     setState("waiting", "Waiting for recipe")
+    tick()
 
     local result = waitForRecipe(mission, pipeMargin)
 
@@ -356,6 +407,7 @@ local function runOnce(mission, barrelSide, fluidSide, pipeMargin)
     end
 
     setState("collecting", "Collecting outputs")
+    tick()
 
     local collected = transfer.collectOutputs(mission, barrelSide)
 
@@ -386,6 +438,8 @@ local function runMission(mission, barrelSide, fluidSide, pipeMargin, repeats, a
 
     local infinite = autoRepeat == true
 
+    tick()
+
     while not stopRequested do
         local result, err = runOnce(mission, barrelSide, fluidSide, pipeMargin)
 
@@ -408,6 +462,8 @@ local function runMission(mission, barrelSide, fluidSide, pipeMargin, repeats, a
     status.isActive = false
     status.startedAt = nil
     status.durationSeconds = nil
+
+    tick()
 
     return status.lastResult
 end
@@ -466,6 +522,7 @@ end
 
 return {
     status = status,
+    setHooks = setHooks,
     setStopRequested = setStopRequested,
     isStopRequested = isStopRequested,
     getStatus = getStatus,

@@ -8,6 +8,8 @@
     Target: Lua 5.1 (CC:Tweaked 1.20.1)
 ]]
 
+local util = require("micromaster.util")
+
 local function openRednet()
     local ok = pcall(rednet.open, "wireless")
 
@@ -20,7 +22,9 @@ end
 
 -- Sends a poll to every slave and collects replies for up to `window` seconds.
 -- Returns a table keyed by rednet address: { status = ..., online = bool }.
-local function pollSlaves(slaves, window)
+-- Any event that is not a status reply is handed to `onEvent`, so touches and
+-- key presses are not lost while polling.
+local function pollSlaves(slaves, window, onEvent)
     local results = {}
 
     for _, slave in ipairs(slaves) do
@@ -34,11 +38,13 @@ local function pollSlaves(slaves, window)
     local deadline = os.clock() + (window or 2)
 
     while os.clock() < deadline do
-        local event, from, msg = os.pullEventTimeout(0.5)
+        local event, p1, p2, p3 = util.pullEventTimeout(0.5)
 
-        if event == "rednet_message" and type(msg) == "table"
-            and msg.type == "status" and results[from] then
-            results[from] = { online = true, status = msg }
+        if event == "rednet_message" and type(p2) == "table"
+            and p2.type == "status" and results[p1] then
+            results[p1] = { online = true, status = p2 }
+        elseif event and onEvent then
+            onEvent(event, p1, p2, p3)
         end
     end
 
@@ -53,7 +59,7 @@ local function startMission(address, missionName)
     local deadline = os.clock() + 3
 
     while os.clock() < deadline do
-        local event, from, msg = os.pullEventTimeout(0.5)
+        local event, from, msg = util.pullEventTimeout(0.5)
 
         if event == "rednet_message" and from == address
             and type(msg) == "table" and msg.type == "reply" then
@@ -71,7 +77,7 @@ local function stopSlave(address)
     local deadline = os.clock() + 3
 
     while os.clock() < deadline do
-        local event, from, msg = os.pullEventTimeout(0.5)
+        local event, from, msg = util.pullEventTimeout(0.5)
 
         if event == "rednet_message" and from == address
             and type(msg) == "table" and msg.type == "reply" then

@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.2
+    Microverse Manager v1.3
     Installer / launcher.
 
     Copy this one file to the ComputerCraft computer and run it:
@@ -72,7 +72,7 @@ local REQUIRED = {
     "micromanager/gui/menu.lua"
 }
 
-local INSTALLER_VERSION = "1.2"
+local INSTALLER_VERSION = "1.3"
 
 local VERSION_FILE = "version.txt"
 

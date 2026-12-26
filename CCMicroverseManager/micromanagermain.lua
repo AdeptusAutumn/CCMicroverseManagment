@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.2
+    Microverse Manager v1.3
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -132,26 +132,23 @@ end
 
 applyStartup()
 
--- The running mission coroutine, or nil.
-local missionCo = nil
+-- True while a mission is running. logic.runMission is synchronous but
+-- pumps the event queue, so the flag is maintained around the call.
+local missionRunning = false
+
+local pendingMission = nil
 
 local function isRunning()
-    return missionCo ~= nil and coroutine.status(missionCo) ~= "dead"
+    return missionRunning
 end
 
 local function launch(mission, repeats)
-    if isRunning() then
+    if isRunning() or pendingMission then
         return "busy"
     end
 
-    local autoRepeat = config.autoRepeat[mission.name] == true
-
-    missionCo = coroutine.create(function()
-        logic.runMission(mission, barrelSide, fluidSide, pipeMargin,
-            repeats, autoRepeat)
-    end)
-
-    coroutine.resume(missionCo)
+    -- Queue it: the caller must answer the Master first, then call runPending().
+    pendingMission = { mission = mission, repeats = repeats }
 
     return "accepted"
 end
@@ -163,6 +160,20 @@ local ctx = {
         return launch(mission, repeats)
     end,
 }
+
+local state, selected = "menu", 1
+
+local function draw()
+    if state == "menu" then
+        menuGui.drawMainMenu(selected)
+    elseif state == "missions" then
+        menuGui.drawMissionList(selected, missionsData.missions)
+    elseif state == "settings" then
+        menuGui.drawSettings(selected)
+    elseif state == "live" then
+        drawStatus()
+    end
+end
 
 local function handleRednet(from, msg)
     local reply = net.handleMessage(msg, from, ctx)
@@ -193,20 +204,58 @@ local function toggleAutoRepeatFor(missionName)
     end
 end
 
--- UI state machine.
-local state = "menu"
-local selected = 1
+-- Hooks installed while a mission runs: logic.runMission pumps the event
+-- queue, so keys, rednet messages and monitor touches still reach us.
+local function onMissionTick()
+    logic.readController()
+    statusGui.drawTerminalStatus(logic.getStatus())
+    statusGui.drawMonitorStatus(logic.getStatus())
+end
 
-local function draw()
-    if state == "menu" then
-        menuGui.drawMainMenu(selected)
-    elseif state == "missions" then
-        menuGui.drawMissionList(selected, missionsData.missions)
-    elseif state == "settings" then
-        menuGui.drawSettings(selected)
-    elseif state == "live" then
-        drawStatus()
+local function onMissionEvent(event, p1, p2, p3)
+    if event == "key" then
+        if p1 == keys.q or p1 == keys.escape then
+            logic.setStopRequested(true)
+        end
+    elseif event == "rednet_message" then
+        handleRednet(p1, p2)
+    elseif event == "monitor_touch" then
+        if config.useMonitor and peripheralModule.isTouchCapable() then
+            local ok, _, mh = pcall(peripheralModule.getMonitor().getSize)
+
+            if ok and mh and p3 == mh then
+                local status = logic.getStatus()
+                if status.mission then
+                    toggleAutoRepeatFor(status.mission)
+                end
+            end
+        end
     end
+end
+
+-- Runs a queued mission. Called after the Master has been answered.
+local function runPending()
+    if not pendingMission or missionRunning then
+        return
+    end
+
+    local job = pendingMission
+    pendingMission = nil
+
+    local autoRepeat = config.autoRepeat[job.mission.name] == true
+
+    missionRunning = true
+    state = "live"
+
+    logic.setHooks({ tick = onMissionTick, event = onMissionEvent })
+    logic.runMission(job.mission, barrelSide, fluidSide, pipeMargin,
+        job.repeats, autoRepeat)
+    logic.setHooks(nil)
+
+    missionRunning = false
+
+    draw()
+    drawMonitor()
 end
 
 draw()
@@ -219,6 +268,10 @@ while true do
 
     if event == "rednet_message" then
         handleRednet(p1, p2)
+        -- A start request queued a mission; answer first, then run it.
+        if pendingMission then
+            runPending()
+        end
 
     elseif event == "monitor_touch" then
         -- p1 = side name, p2/p3 = x/y.
@@ -280,6 +333,9 @@ while true do
                     local repeats = ui.askNumber("Number of runs", 1)
                     launch(action.mission, repeats)
                     state = "live"
+                    draw()
+                    drawMonitor()
+                    runPending()
                 elseif action.action == "back" then
                     state = "menu"
                     selected = 1

@@ -4,6 +4,21 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.3
+
+- Monitor lines are now placed with setCursorPos instead of `write("
+")`:
+  monitors do not interpret newlines, so every line was collapsing onto the
+  first row. Line 1 is `MM v<version>`, line 2 is `State: ...`.
+- Fixed a serious mission bug: `os.pullEventTimeout` does not exist in
+  CC:Tweaked, so every mission silently died at its first wait (after feeding
+  the barrel) and never collected its outputs. Waits now use a proper
+  startTimer + pullEvent helper.
+- Missions run synchronously and pump the event queue, so the display and the
+  rednet link to the Master stay live during a mission (Q still stops it).
+- The controller peripheral is re-discovered when reads fail, so unplugging or
+  replacing the projector is picked up.
+
 ## v1.2
 
 - Monitor header shortened to `MM v<version>` (State on the second line),
