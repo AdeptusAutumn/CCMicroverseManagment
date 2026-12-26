@@ -4,6 +4,11 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.3.1
+
+- Fixed the menu highlight: the menu was drawn before `selected` was declared
+  as a local, so it was drawn with a nil selection.
+
 ## v1.3
 
 - Monitor lines are now placed with setCursorPos (monitors do not interpret

@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.3
+    Microverse Manager v1.3.1
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -163,6 +163,8 @@ local ctx = {
 
 local state, selected = "menu", 1
 
+local drawStatus
+
 local function draw()
     if state == "menu" then
         menuGui.drawMainMenu(selected)
@@ -183,7 +185,7 @@ local function handleRednet(from, msg)
     end
 end
 
-local function drawStatus()
+drawStatus = function()
     logic.readController()
     statusGui.drawTerminalStatus(logic.getStatus())
     statusGui.drawMonitorStatus(logic.getStatus())

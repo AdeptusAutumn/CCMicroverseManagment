@@ -4,6 +4,12 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.3.1
+
+- Fixed a crash when opening Status: `drawStatus` was referenced before its
+  `local function` declaration, so it resolved to a nil global
+  (`attempt to call global 'drawStatus'`).
+
 ## v1.3
 
 - Monitor lines are now placed with setCursorPos instead of `write("

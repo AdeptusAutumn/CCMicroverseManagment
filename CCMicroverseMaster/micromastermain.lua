@@ -1,5 +1,5 @@
 --[[
-    Microverse Master v1.3
+    Microverse Master v1.3.1
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -127,6 +127,9 @@ dispatchMission = function(name)
     return false
 end
 
+local state = "menu"
+local selected = 1
+
 local function draw(state)
     if state == "menu" then
         menuGui.drawMainMenu(selected)
@@ -139,9 +142,6 @@ local function draw(state)
         menuGui.drawSlaveList(selected)
     end
 end
-
-local state = "menu"
-local selected = 1
 
 handlePollEvent = function(event, p1, p2, p3)
     if event == "monitor_touch" then
