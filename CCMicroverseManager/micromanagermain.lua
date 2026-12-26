@@ -1,5 +1,5 @@
 --[[
-    Microverse Manager v1.1
+    Microverse Manager v1.2
     For CC:Tweaked + Advanced Peripherals 0.8
     Minecraft 1.20.1
 
@@ -178,6 +178,14 @@ local function drawStatus()
     statusGui.drawMonitorStatus(logic.getStatus())
 end
 
+-- The external monitor always shows live status, whatever the terminal
+-- state is (menu, missions, settings or live). Refreshes the controller
+-- every tick so a disabled-working error appears without a manual refresh.
+local function drawMonitor()
+    logic.readController()
+    statusGui.drawMonitorStatus(logic.getStatus())
+end
+
 local function toggleAutoRepeatFor(missionName)
     if missionName then
         config.autoRepeat[missionName] = not config.autoRepeat[missionName]
@@ -202,6 +210,7 @@ local function draw()
 end
 
 draw()
+drawMonitor()
 
 while true do
     local timer = os.startTimer(configModule.STATUS_POLL)
@@ -237,6 +246,7 @@ while true do
         end
 
         draw()
+        drawMonitor()
 
     elseif event == "key" then
         if state == "menu" then

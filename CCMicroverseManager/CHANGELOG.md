@@ -4,6 +4,14 @@ Newest first. In-game, view this with `edit /CHANGELOG.md`.
 
 ---
 
+## v1.2
+
+- Monitor header shortened to `MM v<version>` (State on the second line),
+  so a single monitor block suffices.
+- The external monitor now redraws every tick in every state, refreshing
+  the controller — the blinking working-disabled error now appears without
+  a manual refresh.
+
 ## v1.1
 
 - Disk drive support: if a disk is mounted, a valid `/disk/missions.lua`
